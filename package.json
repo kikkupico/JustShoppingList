@@ -1,7 +1,14 @@
 {
   "type": "module",
+  "private": true,
+  "scripts": {
+    "vendor": "node scripts/vendor.mjs",
+    "test": "node tests/ml.test.mjs && node tests/run.mjs"
+  },
   "dependencies": {
     "compromise": "^14.15.0",
+    "htm": "^3.1.1",
+    "preact": "^10.29.8",
     "tesseract.js": "^7.0.0"
   }
 }

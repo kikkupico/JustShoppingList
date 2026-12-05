@@ -60,7 +60,7 @@ const ABBREVIATIONS = {
 
 // Order matters — first match wins. Put unambiguous categories first; meat last
 // (its bare keywords like 'roast', 'ground', 'breast' overlap with non-meat names).
-const CATEGORY_KEYWORDS = {
+export const CATEGORY_KEYWORDS = {
   drinks: [
     'water','soda','juice','coffee','tea','beer','wine','vodka','whiskey',
     'lemonade','kombucha','smoothie','gatorade','sparkling','espresso','latte',
@@ -357,7 +357,9 @@ function processItemLine(rawText) {
     .replace(/[“”]/g, '"')
     .trim();
 
-  // Strip trailing price
+  // Strip trailing price, keeping its value (line total) for analytics
+  const priceMatch = text.match(PRICE_TAIL_RE);
+  const price = priceMatch ? parsePrice(priceMatch[0]) : null;
   let clean = text.replace(PRICE_TAIL_RE, '').trim();
   if (clean.length < 2) return null;
   if (junkRatio(clean) < 0.4) return null;
@@ -381,7 +383,17 @@ function processItemLine(rawText) {
 
   const item = { name, qty, category: categorize(name) };
   if (weight) item.weight = weight;
+  if (price != null) item.price = price;
   return item;
+}
+
+// "  $3.49 A" → 3.49, "1,99-" → -1.99 (credit)
+function parsePrice(token) {
+  const t = token.trim();
+  const m = t.match(/(-)?[$£€]?(\d{1,4})[.,](\d{2})\s*([A-Z]{1,2}|CR|-)?$/);
+  if (!m) return null;
+  const v = Number(`${m[2]}.${m[3]}`);
+  return (m[1] || m[4] === '-' || m[4] === 'CR') ? -v : v;
 }
 
 // ─── Smart duplicate detection (for items already on a list) ─────────────────
@@ -425,7 +437,9 @@ function dedupe(items) {
     // but "Milk 1L" and "Milk 2L" stay separate.
     const key = item.name.toLowerCase().replace(/[^a-z0-9]/g, '');
     if (map.has(key)) {
-      map.get(key).qty += item.qty;
+      const prev = map.get(key);
+      prev.qty += item.qty;
+      if (item.price != null) prev.price = Math.round(((prev.price ?? 0) + item.price) * 100) / 100;
     } else {
       map.set(key, { ...item });
     }

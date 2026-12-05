@@ -1,16 +1,12 @@
 {
   "name": "JustShoppingList",
   "short_name": "Shopping",
-  "description": "A private, no-login shopping list app.",
+  "description": "Receipts, spending insights and predicted shopping lists. Works offline.",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#F5F0E8",
-  "theme_color": "#2D5016",
+  "background_color": "#f6f5f1",
+  "theme_color": "#2f6b3a",
   "icons": [
-    {
-      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>",
-      "sizes": "any",
-      "type": "image/svg+xml"
-    }
+    { "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>", "sizes": "any", "type": "image/svg+xml" }
   ]
 }

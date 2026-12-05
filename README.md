@@ -1,68 +1,99 @@
-# Cartly
+# JustShoppingList
 
-A privacy-first, AI-free shopping list web app that runs entirely in your browser — no backend, no accounts, no data ever leaves your device.
+A personal shopping app that reads your receipts, shows where your money goes, and predicts what you'll need on your next trip. It works offline: the core runs entirely in your browser, including OCR and the machine-learning models. An optional helper on your own computer hands harder work to agent CLIs you already use (Claude Code, Antigravity, Codex, Gemini CLI): more accurate receipt reading, and an assistant you can chat with.
 
-## How it works
+Open source, built for personal use. No accounts and no server: your data lives in your browser's storage.
 
-Each list is a plain-text checklist: one item per line, edited like any text editor. Select across lines, copy, cut, paste, and undo with Cmd/Ctrl+Z.
+## What it does
 
-- Tap the circle in the left margin to check an item off; the dot in the right margin is its category.
-- Moving or duplicating lines within the list behaves like a text editor: a cut-and-pasted checked line stays checked.
-- Pasting a list from elsewhere tidies it: bullets and `- [ ]` / `- [x]` checkboxes are stripped, and items already on the list are skipped and unchecked so they're "needed again".
-- Items get a category automatically (on-device keyword rules, no AI). Tap the dot to change it; your choice is remembered for that item name.
-- **Search**, **filters** (All / To buy / Done, or by category) and **sort** (A–Z, Category, Recently checked) switch to a shopping view where tapping an item checks it off. "Edit list" goes back to the editor. They never change your list order.
-- The ⋯ menu has Copy list, Copy what's left, Share, Scan a receipt, Uncheck all and Remove checked (with Undo).
+| Tab | Features |
+|---|---|
+| **List** | Shopping list grouped by category. Suggests items that are due and items you usually buy together. Estimates the trip cost from your past prices. |
+| **Receipts** | Add a photo (on-device OCR or an agent CLI), paste an e-receipt, or type one in. Every receipt is shown for you to check before saving. Saving checks those items off your list. |
+| **Predict** | A predicted list for your next trip: probability, reason ("usually every 8 days, 2 days overdue") and estimated cost for each item. Includes a backtested accuracy card and the learned model weights. |
+| **Insights** | Spend per week, average basket, trips per week, and a forecast of monthly spend. Monthly, category and store breakdowns, top items, price-jump alerts, cheaper-elsewhere comparisons, unit-price history, and items bought together. |
+| **Assistant** | Chat with an agent CLI about your shopping. It reads your data and proposes list items that you approve. Needs the helper. |
+| **Settings** | Pair the helper, export/import a backup, load sample data. |
 
-## Privacy Guarantee
+## On-device machine learning (`ml/`)
 
-- No servers — the app is a static file bundle
-- No accounts or sign-in required
-- No analytics, cookies, or tracking of any kind
-- No AI / LLM calls — receipt parsing is fully deterministic and runs locally
-- All lists are stored in localStorage on your device only
+Every model is small, written for this app, and trained on your own receipts in the browser, usually in milliseconds:
+
+- **Repurchase forecaster** (`forecast.js`). Each product's purchase gaps are fitted with a recency-weighted log-normal, which gives the probability the product runs out before your next trip. On top of that, a logistic regression is trained on every past trip × product pair. Its features are how overdue the item is, habit strength, regularity, trip share and the hazard probability, so it learns how *you* shop. With too little history it falls back to the interval model alone. `backtest()` holds out your last trips to measure precision, recall and top-10 hit rate.
+- **Category classifier** (`classifier.js`). Multinomial naive Bayes over words, product-head words and character trigrams. It starts from a keyword dictionary and learns from every category you correct.
+- **Product matching** (`text.js`, `history.js`). Normalises receipt names and groups OCR spelling variants by edit distance and token overlap.
+- **Basket analysis** (`basket.js`). Association rules ranked by confidence and lift ("Salsa → Tortilla Chips, 100% of the time").
+- **Analytics** (`analytics.js`). Holt's linear smoothing for the monthly spend forecast (the partial current month is left out). Theil–Sen slopes for price trends, so a misread price doesn't skew them. Plus store comparisons and price-jump detection.
+
+## Agent helper (`agent/`, optional)
+
+A small Node server that hands all LLM work to **agent CLIs already on your computer**. It makes no API calls itself and needs no API keys: each CLI uses the account it's already signed in with.
+
+| CLI | Adapter | Headless mode used |
+|---|---|---|
+| Claude Code (`claude`) | `claude` | `-p`, JSON output with `--json-schema`, tools limited to Read/Grep/Glob and `node query.mjs` |
+| Antigravity (`agy`) | `agy` | `-p`, `--json-schema`, plan mode |
+| Codex (`codex`) | `codex` | `exec -s read-only --output-schema` |
+| Gemini CLI (`gemini`) | `gemini` | `-p -o json --approval-mode plan` |
+| Anything else | `custom` | `JSL_CLI_CMD='["mycli","--flag","{prompt}"]'`; JSON is read from stdout |
+
+How a job runs:
+1. The helper creates a throwaway folder containing the receipt image, or for a chat your data as JSON files: pre-aggregated insights, forecasts, receipts and your list, plus a `query.mjs` script for finer lookups.
+2. It runs the CLI there in read-only mode.
+3. The agent's final message must be JSON. The helper validates it with zod before returning it, then deletes the folder.
+
+What it does:
+- **Receipt reading:** expands POS abbreviations, folds coupons into their lines and assigns categories.
+- **Assistant:** answers questions grounded in your data and proposes list items, which you approve in the app.
+
+The app detects which CLIs are installed. You choose one in **Settings → Agent to use**.
+
+```sh
+cd agent
+npm install
+npm start               # lists the CLIs it found and prints a pairing token
+```
+
+Paste the token into **Settings → Agent helper**. When you use an agent, your receipt image or purchase data goes to that CLI's provider (Anthropic, Google or OpenAI) under your own account. Nothing is sent otherwise. Agents take about 10–30 seconds per request.
+
+Using the deployed site (e.g. GitHub Pages) with the helper: start it with `JSL_ORIGINS=https://<you>.github.io npm start`. Chrome may ask permission to reach devices on your local network (the helper answers its Private Network Access preflight). Some browsers, Safari in particular, may block an https page from calling localhost; if so, run the app locally instead (see below). The helper is only reachable from the computer it runs on, so on a phone everything works except the ✨ features.
+
+Environment variables:
+- `JSL_PORT` (default 8787)
+- `JSL_CLI`: default agent
+- `JSL_CLI_MODEL`: passed through as the CLI's model flag
+- `JSL_CLI_TIMEOUT` (ms, default 300000)
+- `JSL_CLI_CMD`
+- `JSL_ORIGINS`
+- `JSL_TOKEN`: otherwise a token is generated and kept in `agent/.pair-token`
+
+## Offline
+
+There's no CDN. Preact, htm, compromise and Tesseract (worker, WASM cores, English data) are served from `vendor/`. The service worker caches the app shell on first load, and the ~15 MB of OCR files the first time you scan.
+
+To refresh the vendored files after `npm install`: `node scripts/vendor.mjs`. This needs `eng.traineddata` from [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) in the repo root, which is gitignored. The gzipped copy in `vendor/` is committed.
+
+## Run locally
+
+Serve the folder over HTTP. ES modules and WASM don't work from `file://`.
+
+```sh
+python3 -m http.server 8080   # then open http://localhost:8080
+```
 
 ## Deploy on GitHub Pages
 
-1. Fork this repository
-2. In your fork, go to **Settings → Pages**
-3. Under **Source**, select **GitHub Actions**
-4. Push to `main` — the Actions workflow deploys automatically
-5. Your app will be live at `https://<your-username>.github.io/<repo-name>/`
+Fork the repo, then set **Settings → Pages → Source** to **GitHub Actions**. Pushing to `main` deploys.
 
-## Browser Compatibility
+## Data
 
-| Feature | Requirement |
-|---|---|
-| Full functionality (OCR + lists) | All modern browsers |
-| Receipt item extraction | All modern browsers (rule-based, runs locally) |
-
-## Local Development
-
-Serve the project root over HTTP — do **not** open `index.html` directly as a `file://` URL; Tesseract.js and ES module imports require a proper HTTP origin due to WASM CORS restrictions.
-
-```
-python3 -m http.server 8080
-# or use VS Code Live Server
-```
-
-Then open `http://localhost:8080`.
+Everything is stored in `localStorage` (see `data-loss.md` for why). Receipt images are never stored, only the extracted lines. Export a backup from Settings now and then. Lists from the previous version of the app are imported once on first launch, and the old data is left untouched.
 
 ## Tests
 
-**Notepad logic** — paste merging, checked state, migration from the old item format:
 ```sh
-node tests/notes.test.mjs
+node tests/ml.test.mjs       # forecasting, classifier, analytics, basket rules
+node tests/run.mjs           # receipt OCR-text parser fixtures
+cd agent && npm test         # data tools, token/CORS checks, full request path via a fake CLI
+node tests/benchmark.mjs ../ICDAR-SROIE-2019 --limit 10   # OCR benchmark, see tests/BENCHMARK.md
 ```
-
-**Regression tests** — unit tests against realistic synthetic receipts:
-```sh
-node tests/run.mjs          # Run all (instant)
-node tests/run.mjs costco   # Filter by store name
-```
-
-**Benchmark** — full OCR + parsing pipeline against the ICDAR receipt dataset:
-```sh
-node tests/benchmark.mjs ../ICDAR-SROIE-2019 --limit 10 --verbose
-```
-
-See `tests/README.md` for unit test fixture format. See `tests/BENCHMARK.md` for setup and running the large-scale benchmark.

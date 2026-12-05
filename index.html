@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="JustShoppingList — a private, no-login shopping list app. All data stays on your device." />
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F5F0E8" />
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121212" />
+  <meta name="description" content="JustShoppingList: receipts, spending insights and predicted shopping lists. Works offline; optional local Claude agent." />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f5f1" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141414" />
   <title>JustShoppingList</title>
   <link rel="stylesheet" href="style.css" />
   <link rel="manifest" href="manifest.json" />
@@ -13,7 +13,10 @@
   <script type="importmap">
     {
       "imports": {
-        "compromise": "https://esm.sh/compromise@14.12.0?bundle"
+        "preact": "./vendor/preact.module.js",
+        "preact/hooks": "./vendor/hooks.module.js",
+        "htm": "./vendor/htm.module.js",
+        "compromise": "./vendor/compromise.mjs"
       }
     }
   </script>
@@ -22,9 +25,7 @@
   <div id="root"></div>
   <script type="module" src="app.js"></script>
   <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    }
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
   </script>
 </body>
 </html>

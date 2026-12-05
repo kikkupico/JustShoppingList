@@ -1,0 +1,16 @@
+{
+  "name": "justshoppinglist-agent",
+  "private": true,
+  "type": "module",
+  "description": "Optional local helper that delegates LLM work to agent CLIs for JustShoppingList",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
